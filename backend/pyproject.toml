@@ -10,7 +10,10 @@ dependencies = [
     "alembic>=1.13",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.4",
-    "plaid-python>=29.0.0",
+    # Capped: 48.0.0 removed the plaid.model package that app/routers/plaid.py imports,
+    # and CI went red the first run after it shipped. 46 is the last version CI ran green.
+    # Raising the cap means porting plaid.py to the new client, not just bumping this.
+    "plaid-python>=29.0.0,<47",
     "httpx>=0.27",
     "anthropic>=0.69",
     "python-multipart>=0.0.9",
