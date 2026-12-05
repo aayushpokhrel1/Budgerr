@@ -1,9 +1,10 @@
 # Budgerr + playstat Deployment Runbook
 
 **This is a live runbook.** The owner gave the go-ahead on 2026-09-29, so the
-steps below are meant to be executed, not rehearsed. The target is an Oracle
-Cloud Always Free instance (`VM.Standard.A1.Flex`, Ubuntu 24.04 ARM64) with
-managed Supabase Postgres. Budgerr deploys first and alone; playstat follows in
+steps below are meant to be executed, not rehearsed, once a box exists. **The
+host is undecided again:** Oracle Cloud Always Free was the target and did not
+work out (2026-12-05), so section 2 is open. Postgres stays managed Supabase, and
+everything after section 2 runs on any always-on Ubuntu 24.04 VM. Budgerr deploys first and alone; playstat follows in
 a later session, and this document says where that fits.
 
 Design rationale: `docs/superpowers/specs/2026-09-29-cloud-deploy-design.md`.
@@ -41,55 +42,36 @@ anywhere via Tailscale Funnel.
 
 ## 2. Choose the box
 
-The box is an **Oracle Cloud Always Free** instance:
+**Undecided.** Oracle Cloud Always Free was chosen on 2026-09-29 and did not work
+out (reported 2026-12-05), so a replacement has to be picked before section 3.
 
-| Target | Arch | Notes |
+What the box needs does not depend on the host: an always-on Linux VM running
+Ubuntu 24.04 and Docker, reachable over Tailscale, with no database on it.
+Postgres is managed (Supabase), so the box stays stateless and disposable, and a
+lost box is a rebuild from this runbook rather than lost data. Size it for
+playstat's ~1M-row XGBoost retrain, the heaviest job it will run, not for the API.
+The Dockerfile and compose file are multi-arch, so ARM64 and x86_64 both work.
+
+| Option | Cost | Note |
 |---|---|---|
-| Oracle Cloud Always Free `VM.Standard.A1.Flex` | ARM64 | 4 ARM OCPUs, 24 GB RAM, Ubuntu 24.04 ARM64. Free, always-on. |
+| A small VPS | about $5 to $10 a month | The option `playstat/docs/OPERATIONS.md` already names as the one that serves while the laptop is off |
+| Azure through Microsoft for Startups | startup credits, about a year | Needs a company to apply as. Betting-adjacent apps can fall under a program's restricted industries, so read its terms first |
+| AWS through a bank or Activate credit | startup credits | Same caveat |
 
-This has materially more CPU and roughly 3x the RAM of the Raspberry Pi 5 that
-prompted the old retrain caveat, so playstat's ~1M-row XGBoost retrain stops
-being a gate rather than being answered. Both artifacts (Dockerfile, compose
-file) are already arch-agnostic multi-arch, so nothing needs re-authoring.
-
-**Oracle reclaims idle instances.** Always Free compute instances judged idle
-are reclaimed (roughly: 95th-percentile CPU, network and memory all under 20%
-across 7 days). A single-user API is a plausible candidate, so treat this as a
-real risk rather than a surprise. It is tolerable here because the box is
-stateless: Budgerr's Postgres is managed (Supabase), so the box holds nothing
-that cannot be rebuilt from this runbook. A reclaim means rebuilding, not losing
-data. Keep the secrets recoverable off-box (a password manager) and a reclaim
-becomes an inconvenience measured in minutes.
-
-**Getting an A1 instance is a capacity lottery, so protect the one you win.**
-`Out of host capacity` on `VM.Standard.A1.Flex` is routine, and larger requests
-fail more often than small ones. Cycling the availability domain is the useful
-retry lever (capacity is per-AD), and OCI rate-limits repeated launch attempts,
-so pace them 10 to 15 minutes apart rather than hammering Create. Always Free
-compute exists only in the tenancy's home region, so switching region is not a
-lever.
-
-Once you have one, three things put you back in that queue. The first is the one
-people lose instances to:
-
-1. **Never STOP the instance.** A reboot keeps your place on the host. A stop
-   releases the VM, and starting it again needs capacity in that AD, which can
-   fail for days. Reboot when you need to; do not stop.
-2. **Resizing the shape re-rolls it too.** Changing OCPU or memory needs capacity
-   at the new size and goes through a stop/start, so "take a small shape now and
-   resize later" is a real option but not a guarantee. Take the shape you want
-   when it is offered.
-3. **Idle reclamation**, above. Upgrading the account to Pay As You Go exempts it
-   from reclamation while leaving Always Free resources free, at the cost of a
-   card on file; set a low budget alert if you do that.
-
-None of this is data risk, only time risk, and that is the point of keeping the
-box stateless.
+**Tried and dropped: Oracle Cloud Always Free (`VM.Standard.A1.Flex`, 4 ARM
+OCPUs, 24 GB).** Recorded so it is not re-proposed without new facts. Why it
+failed is not written down yet; add it here. Its known traps, if it is ever
+retried: A1 capacity is a lottery (`Out of host capacity` is routine, cycle
+availability domains and pace attempts 10 to 15 minutes apart, and Always Free
+compute exists only in the home region); never STOP a won instance, because a
+stop releases it; resizing the shape re-rolls capacity; and idle instances are
+reclaimed (95th-percentile CPU, network and memory all under 20% across 7 days)
+unless the account is upgraded to Pay As You Go.
 
 ## 3. OS prep
 
-Install Ubuntu 24.04 LTS ARM64 on the Oracle instance. The default user on
-Oracle's Ubuntu image is `ubuntu`; the commands below assume you are logged in
+Install Ubuntu 24.04 LTS on the box (ARM64 or x86_64). Cloud Ubuntu images
+usually default to the `ubuntu` user; the commands below assume you are logged in
 as that user (or another non-root operator user).
 
 ```bash
@@ -318,8 +300,8 @@ Four notes on those variables:
   script's default is a macOS iCloud path, which on Linux is merely a junk
   directory the script would create. Empty is the honest setting.
 - **`BUDGERR_REMOTE_DEST`** is what replaces it. With iCloud off, the encrypted
-  dumps would live only on this instance's boot volume, and §2 accepts that
-  Oracle may reclaim an idle Always Free instance. The box being stateless does
+  dumps would live only on this instance's boot volume, and §2 treats the box
+  as disposable. The box being stateless does
   not cover the dumps: once the cloud database diverges from the Mac they are
   the only deep history, and Supabase's free tier has short retention and no
   PITR, so they are not redundant with the provider's backups. When this
@@ -327,9 +309,10 @@ Four notes on those variables:
   copies older than 14 days there. Leave it unset on the Mac, where iCloud
   already provides the off-machine leg.
 
-  Set up the remote once (Always Free includes 10 GB of Object Storage in the
-  same tenancy, and the dumps are age-encrypted, so the bucket itself is not a
-  secret):
+  Set up the remote once. The example below targets Oracle Object Storage,
+  written for the dropped Oracle host and never run: any rclone remote works,
+  so use the new host's object storage instead. The dumps are age-encrypted, so
+  the bucket itself is not a secret:
 
   ```bash
   sudo apt install -y rclone
@@ -542,10 +525,6 @@ the box and the Mac is confirmed by the owner.
 - **Intermittent `prepared statement "_pg_..." already exists`:** you are on
   the transaction pooler (port 6543), which breaks psycopg3's prepared
   statements under reuse. Switch to the session pooler on port 5432 (§5).
-- **The instance disappears or is stopped by Oracle:** Always Free instances
-  judged idle are reclaimed (roughly: 95th-percentile CPU, network and memory
-  all under 20% across 7 days). The box is stateless, so this is a rebuild
-  from this runbook, not data loss. Keep the secrets recoverable off-box (§2).
 - **`pg_dump: server version mismatch`:** the box's `postgresql-client` is
   older than the Supabase server (Postgres 16). Install
   `postgresql-client-16` (§3).
@@ -556,8 +535,7 @@ the box and the Mac is confirmed by the owner.
 - **Building playstat for arm64:** playstat's Dockerfile is currently
   build-verified only for `linux/amd64`. All of its key dependencies (xgboost,
   scipy, numpy, psycopg2-binary) publish arm64 wheels, so arm64 is
-  expected-good, but unproven. This matters more than it used to, not less:
-  the box is now definitely ARM64, so do a `docker buildx build --platform
+  expected-good, but unproven. If the new box is ARM64, do a `docker buildx build --platform
   linux/arm64 ...` against `~/dev/playstat` **early**, well before playstat's
   deploy session, so any gap surfaces with time to fix it rather than during
   cutover.

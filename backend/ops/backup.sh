@@ -104,7 +104,7 @@ fi
 #
 # This exists because the cloud box sets BUDGERR_ICLOUD_DEST="" (iCloud is
 # macOS-only), which would otherwise leave the dumps on one reclaimable boot
-# volume with no second copy. Oracle can reclaim an idle Always Free instance;
+# volume with no second copy. A cloud VM is disposable by design;
 # the box is stateless, but these dumps are not, so they need to leave it.
 # Set e.g. BUDGERR_REMOTE_DEST="oci:budgerr-backups" (see docs/DEPLOY.md §8).
 if [ -n "${BUDGERR_REMOTE_DEST:-}" ]; then

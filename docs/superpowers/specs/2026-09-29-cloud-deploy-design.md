@@ -1,5 +1,9 @@
 # Cloud deploy design: Oracle Always Free + Supabase
 
+> **Superseded in part (2026-12-05):** the Oracle Always Free host did not work out.
+> The Supabase half of this design still holds; the box is undecided again, see
+> `docs/DEPLOY.md` section 2.
+
 Supersedes the hardware half of
 [`2026-07-16-deployment-design.md`](2026-07-16-deployment-design.md). That design
 is otherwise still correct: the compose topology, the systemd units, the

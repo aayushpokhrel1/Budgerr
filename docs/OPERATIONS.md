@@ -5,9 +5,9 @@ How to run it, verify it, and keep it alive. Deploying to a new box is
 
 ## 1. Which machine
 
-A cloud deploy is designed and its runbook is ready (`docs/DEPLOY.md`). The target is
-an Oracle Always Free instance with managed Supabase Postgres, and **it has not been
-executed**, so everything in this section still describes reality. When it does ship,
+A cloud deploy is designed and its runbook is ready (`docs/DEPLOY.md`) apart from the
+host: Oracle Always Free was chosen and did not work out, so the box is undecided
+again. Postgres is managed Supabase. **It has not been executed**, so everything in this section still describes reality. When it does ship,
 the Mac stops being the only machine that can run Budgerr, and a checkout anywhere
 becomes able to verify against the deployed API.
 

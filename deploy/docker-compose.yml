@@ -3,8 +3,8 @@ name: budgerr-stack
 # Budgerr's Postgres is MANAGED (Supabase), not a service here, see
 # docs/superpowers/specs/2026-09-29-cloud-deploy-design.md. That is deliberate:
 # with no stateful Budgerr service, the box holds nothing that cannot be rebuilt
-# from the runbook, which is what makes an Oracle Always Free instance (subject
-# to idle reclaim) a safe place to run this.
+# from the runbook, which is what makes a disposable cloud VM a safe place to
+# run this.
 #
 # Consequence: DATABASE_URL is NOT overridden below. backend/.env owns it, and it
 # must point at Supabase's SESSION pooler (port 5432 on ...pooler.supabase.com).

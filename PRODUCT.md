@@ -132,11 +132,9 @@ Roughly in value-per-effort order. Nothing here is started.
 - **Deploy.** Design approved and every artifact authored, committed, and smoke-tested
   together: Dockerfile, compose, systemd timer pairs, and the runbook in
   `docs/DEPLOY.md`. The owner gave the go-ahead on 2026-09-29, so this is no longer
-  owner-gated. The hardware question is dissolved rather than answered: the target is
-  an Oracle Cloud Always Free ARM instance (4 OCPU, 24 GB), which has more CPU and
-  roughly 3x the RAM of the Pi that prompted the retrain caveat, so the
-  Pi-versus-laptop choice and the retrain measurement are no longer prerequisites for
-  anything. Postgres is managed (Supabase) rather than a compose service, chosen partly
+  owner-gated. The host is open again: Oracle Cloud Always Free was chosen and did not
+  work out (2026-12-05), so `docs/DEPLOY.md` section 2 needs a new box before the
+  runbook can run. Size it for playstat's retrain, the heaviest job. Postgres is managed (Supabase) rather than a compose service, chosen partly
   so the box stays stateless and disposable. Budgerr deploys alone; playstat follows in
   a later session onto the same box, using compose services that are already authored.
   The old "both APIs move together" coupling is dropped, and that coupling is what
