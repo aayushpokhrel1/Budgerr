@@ -2,8 +2,8 @@
 
 **This is a live runbook.** The owner gave the go-ahead on 2026-09-29, so the
 steps below are meant to be executed, not rehearsed, once a box exists. **The
-host is undecided again:** Oracle Cloud Always Free was the target and did not
-work out (2026-12-05), so section 2 is open. Postgres stays managed Supabase, and
+planned host is AWS EC2 on startup credits (section 2), not provisioned yet**:
+both apps get reviewed and updated first. Postgres stays managed Supabase, and
 everything after section 2 runs on any always-on Ubuntu 24.04 VM. Budgerr deploys first and alone; playstat follows in
 a later session, and this document says where that fits.
 
@@ -40,23 +40,58 @@ anywhere via Tailscale Funnel.
   chain are authored and owned by the playstat repo. This doc never asks you to
   edit anything under `~/dev/playstat`.
 
-## 2. Choose the box
+## 2. The box
 
-**Undecided.** Oracle Cloud Always Free was chosen on 2026-09-29 and did not work
-out (reported 2026-12-05), so a replacement has to be picked before section 3.
+**Planned (2026-12-05): AWS EC2, paid by Mercury's AWS Activate credit. Not
+provisioned, and the credit is not applied for yet.** Oracle Cloud Always Free was
+chosen on 2026-09-29 and did not work out (below).
+
+**Order matters, because the credit has an expiry date set when it is granted:**
+
+1. **Review and update both apps first** (the list below). Nothing here is spent
+   while the apps are still changing.
+2. Apply for the credit through Mercury's perks page. Read the AWS Activate terms
+   for restricted industries first, since playstat is betting adjacent. Mercury
+   grants up to $5,000, minus any AWS credit already redeemed. Read the real expiry
+   in the AWS console under Billing, Credits; AWS says Activate credits usually last
+   one to two years.
+3. Provision, then work this runbook from section 3.
+
+**The box:** one x86_64 EC2 instance, `t3.medium` (2 vCPU, 4 GB) or similar, Ubuntu
+24.04, with a 30 to 50 GB gp3 volume. Roughly $30 to $40 a month on demand, an
+estimate, so the credit covers it for as long as the credit lasts. x86 rather than
+Graviton ARM, because playstat's image is build-verified only for `linux/amd64`
+(section 14). Put it in the same AWS region as Budgerr's Supabase project, since every
+API request crosses that link; check the region in the Supabase dashboard. Playstat
+sets its own timezone, so the region does not matter to it.
 
 What the box needs does not depend on the host: an always-on Linux VM running
-Ubuntu 24.04 and Docker, reachable over Tailscale, with no database on it.
+Ubuntu 24.04 and Docker, reachable over Tailscale, with no Budgerr database on it.
 Postgres is managed (Supabase), so the box stays stateless and disposable, and a
-lost box is a rebuild from this runbook rather than lost data. Size it for
-playstat's ~1M-row XGBoost retrain, the heaviest job it will run, not for the API.
-The Dockerfile and compose file are multi-arch, so ARM64 and x86_64 both work.
+lost box is a rebuild from this runbook rather than lost data. Playstat's own
+Postgres will live on the same box when playstat joins (its spec, section 4.5).
 
-| Option | Cost | Note |
-|---|---|---|
-| A small VPS | about $5 to $10 a month | The option `playstat/docs/OPERATIONS.md` already names as the one that serves while the laptop is off |
-| Azure through Microsoft for Startups | startup credits, about a year | Needs a company to apply as. Betting-adjacent apps can fall under a program's restricted industries, so read its terms first |
-| AWS through a bank or Activate credit | startup credits | Same caveat |
+**When the credit runs out:** move to a small VPS (about $5 to $10 a month). Nothing
+in this runbook is AWS specific, so that is a rebuild from section 3, not a redesign.
+
+**Review before provisioning (Budgerr's half; playstat keeps its own list in
+`docs/superpowers/specs/2026-09-29-machine-independence-design.md`):**
+
+- The playstat ordering in section 8 and `deploy/systemd/README.md` queues Budgerr's
+  morning jobs behind "playstat's morning retrain". Playstat deleted its model on
+  2026-08-06, so there is no retrain; decide whether the 09:15/09:45 times and the
+  `After=` ordering still earn their place.
+- `plaid-python` is capped below 47 in `backend/pyproject.toml` because 48 removed
+  `plaid.model`. Port `app/routers/plaid.py` to the new client, or deploy with the
+  cap knowingly.
+- The off-machine backup leg in section 8 still shows an Oracle example. Pick the
+  rclone remote.
+- Land or park the `haskell-recurring-port` work, so what gets deployed is `main`.
+
+**Considered and not chosen (2026-12-05):** Azure through Microsoft for Startups
+($1,000 valid 90 days, then $4,000 valid 180 days, so most of it would expire
+unused on one small box) and Google Cloud (its credit is kept for Enamel Vault's
+Gemini use).
 
 **Tried and dropped: Oracle Cloud Always Free (`VM.Standard.A1.Flex`, 4 ARM
 OCPUs, 24 GB).** Recorded so it is not re-proposed without new facts. Why it
@@ -310,9 +345,10 @@ Four notes on those variables:
   already provides the off-machine leg.
 
   Set up the remote once. The example below targets Oracle Object Storage,
-  written for the dropped Oracle host and never run: any rclone remote works,
-  so use the new host's object storage instead. The dumps are age-encrypted, so
-  the bucket itself is not a secret:
+  written for the dropped Oracle host and never run: any rclone remote works
+  (an S3 bucket on the AWS box's account, Cloudflare R2, Backblaze B2), so
+  replace it when the remote is picked (section 2's review list). The dumps are
+  age-encrypted, so the bucket itself is not a secret:
 
   ```bash
   sudo apt install -y rclone
@@ -357,7 +393,9 @@ systemctl list-timers 'budgerr-*'
 **playstat ordering:** `budgerr-auto-settle.service` and
 `budgerr-auto-log.service` declare `After=playstat-mlb.service` (authored on
 the playstat side) so they queue behind the morning retrain instead of
-racing it on a fixed clock. `After=` without `Wants=` is a soft ordering: since
+racing it on a fixed clock. **Stale premise:** playstat deleted its model, and
+with it the retrain, on 2026-08-06; section 2's review list decides what to
+keep. `After=` without `Wants=` is a soft ordering: since
 `playstat-mlb.service` does not exist yet, these jobs simply run at their
 scheduled time (09:15/09:45) with no error. That is the expected state until
 playstat moves onto the box.
@@ -535,7 +573,8 @@ the box and the Mac is confirmed by the owner.
 - **Building playstat for arm64:** playstat's Dockerfile is currently
   build-verified only for `linux/amd64`. All of its key dependencies (xgboost,
   scipy, numpy, psycopg2-binary) publish arm64 wheels, so arm64 is
-  expected-good, but unproven. If the new box is ARM64, do a `docker buildx build --platform
+  expected-good, but unproven. The planned box is x86_64 (section 2), so this
+applies only if that changes. If the box is ARM64, do a `docker buildx build --platform
   linux/arm64 ...` against `~/dev/playstat` **early**, well before playstat's
   deploy session, so any gap surfaces with time to fix it rather than during
   cutover.

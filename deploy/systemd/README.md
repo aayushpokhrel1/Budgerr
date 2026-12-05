@@ -23,7 +23,9 @@ that the age **private** key must also be present on the box for restores (per
 ## playstat ordering (coordinate with the playstat session)
 
 `budgerr-auto-settle`/`budgerr-auto-log` declare `After=playstat-mlb.service` so
-they queue behind playstat's morning retrain if it is still running. That unit
+they queue behind playstat's morning retrain if it is still running. **Stale
+premise:** playstat deleted its model, and the retrain with it, on 2026-08-06; see
+`docs/DEPLOY.md` section 2's review list. That unit
 is authored on the **playstat** side. `After=` without `Wants=` is a soft
 ordering: if `playstat-mlb.service` is absent, these jobs simply run at their
 scheduled time. Confirm the real retrain duration on the chosen box and tune the
